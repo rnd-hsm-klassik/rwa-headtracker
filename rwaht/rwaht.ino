@@ -13,13 +13,13 @@
 //************************************************************************/
 // Sparkfun BNO080 Orientation Sensor
 //************************************************************************/
-      
+
     BNO080 bno080;//test
     #define BUF_LEN 20
     byte byteBuffer[BUF_LEN];
     char charBuffer[BUF_LEN] = {0x00};
     String deviceName = "rwaht85";
-    
+
 //************************************************************************/
 // Bluethooth Setup
 //************************************************************************/
@@ -73,12 +73,12 @@ class MyServerCallbacks: public BLEServerCallbacks {
 
 const int LED_PIN = 4;  // Show BLE connection status
 const int BAT_PIN = A13; // Messure half the battery voltage
-float batVoltage = 0;  
- 
+float batVoltage = 0;
+
 void setup(void) {
       // Deactivate brown out detection
       //WRITE_PERI_REG(RTC_CNTL_BROWN_OUT_REG, 0); //disable brownout detector
-      
+
   Serial.begin(115200);
   Serial.println("BNO080 ESP32 Headtracker");
 
@@ -90,16 +90,16 @@ void setup(void) {
   bno080.begin();
 
   //bno080.calibrateAll();
-  bno080.enableRotationVector(20);       
-  bno080.enableLinearAccelerometer(20);    
-  //bno080.enableStepCounter(500);   // Kommt anscheinend mit LinearAccelerometer in Konflikt - getrennt testen         
-  
+  bno080.enableRotationVector(20);
+  bno080.enableLinearAccelerometer(20);
+  //bno080.enableStepCounter(500);   // Kommt anscheinend mit LinearAccelerometer in Konflikt - getrennt testen
+
   Serial.println(F("Rotation vector enabled"));
   Serial.println(F("Linear Accelerometer enabled"));
   Serial.println(F("Step counter enabled"));
   Serial.println(F("Output in form yaw, pitch, lin_accel_z, step_count and in new line accuracy"));
-      
-  delay(1000);     
+
+  delay(1000);
 
 // Bluetooth Setup
   Serial.println("1- Download and install an BLE scanner app in your phone");
@@ -107,20 +107,20 @@ void setup(void) {
   Serial.println("3- Connect to BNO080 ESP32 Headtracker");
   Serial.println("4- Go to CUSTOM CHARACTERISTIC in CUSTOM SERVICE and write something");
   Serial.println("5- See the magic =)");
-  
+
   batVoltage = 0.002 * analogRead(BAT_PIN);
   Serial.print("Battery: ");
   Serial.print(batVoltage);
   Serial.println(" V");
   // TODO: Buzzer peep tone while low power
-  
+
 
   BLEDevice::init(deviceName.c_str());
   BLEServer *pServer = BLEDevice::createServer();
   pServer->setCallbacks(new MyServerCallbacks());
-  
+
   BLEService *pService = pServer->createService(SERVICE_UUID);
-  
+
   pCharacteristicTracking = pService->createCharacteristic(
                                          CHARACTERISTIC_UUID,
                                          BLECharacteristic::PROPERTY_READ   |
@@ -142,35 +142,35 @@ void setup(void) {
   pAdvertising->start();
 
 }
-    
+
 bool disconnectedMessage = false;
 enum dataFormat {
   stringFormat, // current format
   byteFormat,
   oscFormat,
-  customFormat 
-  
+  customFormat
+
   };
 
-    
+
     dataFormat currentDataFormat = stringFormat;
     /* To Do */
     //dataFormat currentDataFormat = byteFormat;
     // dataFormat currentDataFormat = oscFormat;
     // dataFormat currentDataFormat = customFormat;
-    
+
 void loop(void) {
-      
+
       if (deviceConnected == true) {
         digitalWrite(LED_PIN, HIGH);
         disconnectedMessage = false;
 
         // Getting sensor data
-        
+
         switch (currentDataFormat) {
           case byteFormat:
             //Serial.println("sending byte format");
-          
+
           break;
 
           case stringFormat:
@@ -180,21 +180,21 @@ void loop(void) {
 
           case oscFormat:
             //Serial.println("sending osc format");
-      
+
           break;
 
            case customFormat:
             //Serial.println("sending custom format");
-      
+
           break;
-          
+
           default:
             Serial.println("error: undefined data transfer format");
           break;
         }
-       
-      
-       
+
+
+
 
   } else {
     if (disconnectedMessage == false) {
@@ -206,7 +206,7 @@ void loop(void) {
       delay(500);
     }
   }
-      
+
       delay(10); // Maybee reduce delay time?
 }
 
@@ -219,7 +219,7 @@ void loop(void) {
 
     void  sendingInStringFormat() {
       // TODO: Separate getting values from sending values
-      
+
       if (bno080.dataAvailable() == true) {
         float quatI = bno080.getQuatI();
         float quatJ = bno080.getQuatJ();
@@ -229,22 +229,22 @@ void loop(void) {
         imu::Quaternion quat = imu::Quaternion(quatReal, quatI, quatJ, quatK);
         quat.normalize();
         imu::Vector<3> q_to_euler = quat.toEuler();
-       
-      
+
+
       int yaw_degrees, pitch_degrees;
       float yaw_degrees_f, pitch_degrees_f, lin_accel_z_f;
       String yaw_degrees_str, pitch_degrees_str, lin_accel_z_str, step_str, dataStr;
       float yaw = q_to_euler.x();
-      
+
       yaw_degrees_f = yaw * -180.0 / M_PI; // conversion to degrees
-      if( yaw_degrees_f < 0 ) 
+      if( yaw_degrees_f < 0 )
         yaw_degrees_f += 360.0; // convert negative to positive angles
       yaw_degrees = (int)(round(yaw_degrees_f));
       yaw_degrees_str = String(yaw_degrees);
-      
+
       float pitch = q_to_euler.z();
       pitch_degrees_f = pitch * -180.0/ M_PI;
-   //   if( pitch_degrees < 0 ) 
+   //   if( pitch_degrees < 0 )
    //     pitch_degrees += 180.0; // convert negative to positive angles
       pitch_degrees = (int)(round(pitch_degrees_f));
       pitch_degrees_str = String(pitch_degrees);
@@ -257,8 +257,8 @@ void loop(void) {
      // steps = bno080.getStepCount();
       step_str = String(steps);
       // Set coordinates
-      
-      
+
+
       // Data package
       dataStr = yaw_degrees_str + " " + pitch_degrees_str + " " + lin_accel_z_str + " " + step_str;
       // Send data
@@ -267,23 +267,23 @@ void loop(void) {
       pCharacteristicTracking->notify();
       // Print data
       Serial.println(dataStr);
-    
-      
+
+
        //Look for reports from the IMU
- 
-   
+
+
     float quatRadianAccuracy = bno080.getQuatRadianAccuracy();
     Serial.print(F("QuatRadianAccuracy: "));
     Serial.print(quatRadianAccuracy, 2);
     uint64_t chipid=ESP.getEfuseMac();//The chip ID is essentially its MAC address(length: 6 bytes).
     Serial.printf("\nESP32 Chip ID = %04X",(uint16_t)(chipid>>32));//print High 2 bytes
     Serial.printf("%08X\n",(uint32_t)chipid);//print Low 4bytes.
-  
+
       }
-       
+
     }
 
-      
+
 
     /**************************************************************************/
     /*
@@ -291,28 +291,28 @@ void loop(void) {
     */
     /**************************************************************************/
     /*
-     * 
+     *
      */
 
      /*
      void displayCalStatus(void)
     {
-      // Get the four calibration values (0..3) 
-      // Any sensor data reporting 0 should be ignored, 
-      // 3 means 'fully calibrated" 
+      // Get the four calibration values (0..3)
+      // Any sensor data reporting 0 should be ignored,
+      // 3 means 'fully calibrated"
       uint8_t system, gyro, accel, mag;
       system = gyro = accel = mag = 0;
 
       bno.getCalibration(&system, &gyro, &accel, &mag);
-     
-      // The data should be ignored until the system calibration is > 0 
+
+      // The data should be ignored until the system calibration is > 0
       Serial.print("\t");
       if (!system)
       {
         Serial.print("! ");
       }
-     
-      // Display the individual values 
+
+      // Display the individual values
       Serial.print("Sys:");
       Serial.print(system, DEC);
       Serial.print(" G:");
