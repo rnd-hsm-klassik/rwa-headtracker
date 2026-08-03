@@ -1,0 +1,63 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+The version is `FW_VERSION` in `rwaht/rwaht.ino`, printed on serial at boot and
+bumped together with this file. History before 0.1.0 (the original "rwaht_new"
+firmware for the H.E.I. Guide projects) predates this changelog.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-08-03
+
+### Added
+
+- `FW_VERSION` constant in the sketch, printed on serial at boot.
+- **README** documenting hardware, build/flash (incl. the 115200-baud upload
+  workaround for flaky boards), the BLE interface and wire format, the latency
+  design, and the repository layout.
+- **Status LED** on the Huzzah32's onboard red LED (GPIO 13): off = connected
+  and battery OK, 1 s blink = waiting for a BLE connection, 100 ms blink = low
+  battery (takes priority). Non-blocking state machine; the old code never lit
+  anything (missing `pinMode`, and `LED_PIN` pointed at GPIO 4 where no LED
+  is).
+- **Low-battery detection**: pack voltage sampled every 10 s on `A13`
+  (ADC1, never contends with the radio) with 3.30 V trip / 3.40 V clear
+  hysteresis so the LED cannot flicker between modes.
+- `DEBUGGING` flag: hot-path serial output (payload, quaternion accuracy) is
+  now opt-in, off by default.
+
+### Changed
+
+- **Latency optimisations** on the sensor→BLE hot path (rationale for each in
+  `rwaht/optimisations.md`):
+  - Serial printing removed from the send path (~80 blocking UART chars per
+    sample cost 7–9 ms each).
+  - ARVR-stabilized rotation vector at 100 Hz instead of the plain rotation
+    vector at 50 Hz; linear accelerometer to 100 Hz (parity with RTK Rover).
+  - Loop poll delay reduced from 10 ms to 1 ms (was up to 10 ms of sampling
+    jitter per report).
+  - Advertising now requests a 7.5–45 ms connection interval (iOS grants
+    ~15 ms instead of its ~30 ms default); notifies paced to one per 12 ms so
+    stale samples never queue in the BT stack.
+  - Payload built with `snprintf` into a stack buffer instead of five
+    per-sample `String` heap allocations; wire format unchanged.
+- `utility/` (vendored imumaths) moved into the sketch folder so the Arduino
+  IDE finds it without installation.
+
+### Fixed
+
+- **Compiles on Arduino ESP32 core 3.x**: `BLECharacteristic::getValue()`
+  returns Arduino `String` since core 3.0; the sketch no longer assigns it to
+  `std::string`. Core 2.x is no longer supported.
+- **BLE reconnect**: advertising is resumed in `onDisconnect`. Previously it
+  was only started once in `setup()`, so after the first disconnect the device
+  was invisible until a power cycle.
+
+### Removed
+
+- Dead `onConnect`/`onDisconnect` methods on `MyCharacteristicCallbacks`
+  (`BLECharacteristicCallbacks` has no such hooks; they never ran).
