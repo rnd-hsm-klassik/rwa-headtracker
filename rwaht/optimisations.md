@@ -17,3 +17,11 @@ linear accelerometer (parity with rtk-rover).
 The 10 ms delay added up to 10 ms of sampling jitter on top of each
 100 Hz sensor report; 1 ms still yields to the scheduler but makes
 polling latency negligible.
+
+**Request short BLE connection interval and pace notifies to 12 ms**
+
+Advertise preferred connection parameters (7.5-45 ms, same values as
+RTKRover_mod) so iOS grants ~15 ms instead of its ~30 ms default, and gate
+notifies to one per 12 ms: sensor reports still drain at 100 Hz, but stale
+samples are no longer queued in the BT stack, so each notify carries the
+freshest orientation.

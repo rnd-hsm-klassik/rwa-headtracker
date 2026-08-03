@@ -136,6 +136,10 @@ void setup(void) {
     pService->start();
 
     BLEAdvertising *pAdvertising = pServer->getAdvertising();
+    // Ask the central for a short connection interval; iOS otherwise
+    // defaults to ~30 ms, which dominates the latency budget.
+    pAdvertising->setMinPreferred(0x06); // 6 x 1.25 ms = 7.5 ms
+    pAdvertising->setMaxPreferred(0x24); // 36 x 1.25 ms = 45 ms
     pAdvertising->start();
 }
 
@@ -211,6 +215,15 @@ void sendingInStringFormat() {
     // TODO: Separate getting values from sending values
 
     if (bno080.dataAvailable() == true) {
+        // Pace notifies to the BLE connection interval: notifying faster
+        // than the link delivers only queues stale samples in the BT stack.
+        // Skipped reports are still drained by dataAvailable() above, so
+        // the next notify always carries the freshest values.
+        static unsigned long lastNotifyMs = 0;
+        if (millis() - lastNotifyMs < 12)
+            return;
+        lastNotifyMs = millis();
+
         float quatI = bno080.getQuatI();
         float quatJ = bno080.getQuatJ();
         float quatK = bno080.getQuatK();
