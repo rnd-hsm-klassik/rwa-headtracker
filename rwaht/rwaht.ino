@@ -89,8 +89,8 @@ void setup(void) {
     bno080.begin();
 
     // bno080.calibrateAll();
-    bno080.enableRotationVector(20);
-    bno080.enableLinearAccelerometer(20);
+    bno080.enableARVRStabilizedRotationVector(10);
+    bno080.enableLinearAccelerometer(10);
     // Kommt anscheinend mit LinearAccelerometer in Konflikt - getrennt testen
     // bno080.enableStepCounter(500);
 
