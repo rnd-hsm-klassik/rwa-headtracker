@@ -10,6 +10,9 @@
 #include <Wire.h>
 #include <math.h>
 
+// Set to 1 for verbose serial output on the sensor/BLE hot path
+#define DEBUGGING 0
+
 //************************************************************************/
 // Sparkfun BNO080 Orientation Sensor
 //************************************************************************/
@@ -250,17 +253,12 @@ void sendingInStringFormat() {
         pCharacteristicTracking->setValue(dataStr.c_str());
         // Say here is new data
         pCharacteristicTracking->notify();
-        // Print data
+
+#if DEBUGGING
         Serial.println(dataStr);
-
-        // Look for reports from the IMU
-
-        float quatRadianAccuracy = bno080.getQuatRadianAccuracy();
         Serial.print(F("QuatRadianAccuracy: "));
-        Serial.print(quatRadianAccuracy, 2);
-        uint64_t chipid = ESP.getEfuseMac(); // The chip ID is essentially its MAC address(length: 6 bytes).
-        Serial.printf("\nESP32 Chip ID = %04X", (uint16_t)(chipid >> 32)); // print High 2 bytes
-        Serial.printf("%08X\n", (uint32_t)chipid); // print Low 4bytes.
+        Serial.println(bno080.getQuatRadianAccuracy(), 2);
+#endif
     }
 }
 
