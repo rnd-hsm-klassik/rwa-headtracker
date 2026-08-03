@@ -1,4 +1,4 @@
-    #include <Wire.h>
+#include <Wire.h>
     #include "SparkFun_BNO080_Arduino_Library.h"
     #include "utility/imumaths.h"
     #include <math.h>
@@ -18,7 +18,7 @@
     #define BUF_LEN 20
     byte byteBuffer[BUF_LEN];
     char charBuffer[BUF_LEN] = {0x00};
-    String deviceName = "rwaht85";
+    String deviceName = "rwaht55";
 
 //************************************************************************/
 // Bluethooth Setup
@@ -302,7 +302,6 @@ void loop(void) {
       // 3 means 'fully calibrated"
       uint8_t system, gyro, accel, mag;
       system = gyro = accel = mag = 0;
-
       bno.getCalibration(&system, &gyro, &accel, &mag);
 
       // The data should be ignored until the system calibration is > 0
