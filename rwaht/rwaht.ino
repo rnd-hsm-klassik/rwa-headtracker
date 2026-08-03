@@ -13,6 +13,9 @@
 // Set to 1 for verbose serial output on the sensor/BLE hot path
 #define DEBUGGING 0
 
+// Firmware version, bump together with CHANGELOG.md
+#define FW_VERSION "0.1.0"
+
 //************************************************************************/
 // Sparkfun BNO080 Orientation Sensor
 //************************************************************************/
@@ -127,7 +130,7 @@ void setup(void) {
     // WRITE_PERI_REG(RTC_CNTL_BROWN_OUT_REG, 0); //disable brownout detector
 
     Serial.begin(115200);
-    Serial.println("BNO080 ESP32 Headtracker");
+    Serial.println("BNO080 ESP32 Headtracker v" FW_VERSION);
 
     pinMode(LED_PIN, OUTPUT);
     digitalWrite(LED_PIN, LOW);
