@@ -196,7 +196,9 @@ void loop(void) {
         }
     }
 
-    delay(10); // Maybee reduce delay time?
+    // Poll at 1 ms: with 100 Hz sensor reports, a 10 ms delay added up to
+    // 10 ms of sampling jitter on top of each report interval.
+    delay(1);
 }
 
 /*
