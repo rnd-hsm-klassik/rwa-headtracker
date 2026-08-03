@@ -47,7 +47,7 @@ uint8_t value = 0;
 class MyCharacteristicCallbacks : public BLECharacteristicCallbacks {
     // Here I get the commands from the App (client)
     void onWrite(BLECharacteristic *pCharacteristicTracking) {
-        std::string value = pCharacteristicTracking->getValue();
+        String value = pCharacteristicTracking->getValue();
 
         if (value.length() > 0) {
             Serial.println("*********");
