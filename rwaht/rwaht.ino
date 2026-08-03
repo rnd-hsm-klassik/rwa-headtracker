@@ -71,9 +71,56 @@ class MyServerCallbacks : public BLEServerCallbacks {
     void onDisconnect(BLEServer *pServer) { deviceConnected = false; }
 };
 
-const int LED_PIN = 4;   // Show BLE connection status
+const int LED_PIN = 13;  // Onboard red LED, shows status (see updateStatusLed)
 const int BAT_PIN = A13; // Messure half the battery voltage
 float batVoltage = 0;
+
+// Low-battery detection with hysteresis, so the LED does not flicker
+// between modes as the reading wobbles under radio load
+const float LOW_BATT_TRIP_V = 3.30;
+const float LOW_BATT_CLEAR_V = 3.40;
+const unsigned long BATT_SAMPLE_INTERVAL_MS = 10000;
+bool lowBattery = false;
+
+void updateBatteryStatus() {
+    static unsigned long lastSampleMs = 0;
+    if (millis() - lastSampleMs < BATT_SAMPLE_INTERVAL_MS)
+        return;
+    lastSampleMs = millis();
+
+    batVoltage = 0.002 * analogRead(BAT_PIN);
+    if (batVoltage < LOW_BATT_TRIP_V)
+        lowBattery = true;
+    else if (batVoltage > LOW_BATT_CLEAR_V)
+        lowBattery = false;
+}
+
+// Status LED: off = connected and battery ok, 1 s blink = waiting for a
+// BLE connection, 100 ms blink = low battery (wins over the wait blink).
+// Non-blocking: never delay in here.
+void updateStatusLed() {
+    static unsigned long lastToggleMs = 0;
+    static bool ledOn = false;
+
+    unsigned long blinkIntervalMs;
+    if (lowBattery)
+        blinkIntervalMs = 100;
+    else if (!deviceConnected)
+        blinkIntervalMs = 1000;
+    else {
+        if (ledOn) {
+            ledOn = false;
+            digitalWrite(LED_PIN, LOW);
+        }
+        return;
+    }
+
+    if (millis() - lastToggleMs >= blinkIntervalMs) {
+        lastToggleMs = millis();
+        ledOn = !ledOn;
+        digitalWrite(LED_PIN, ledOn ? HIGH : LOW);
+    }
+}
 
 void setup(void) {
     // Deactivate brown out detection
@@ -81,6 +128,9 @@ void setup(void) {
 
     Serial.begin(115200);
     Serial.println("BNO080 ESP32 Headtracker");
+
+    pinMode(LED_PIN, OUTPUT);
+    digitalWrite(LED_PIN, LOW);
 
     Wire.begin();
     Wire.setClock(400000); // Increase I2C data rate to 400kHz
@@ -109,6 +159,7 @@ void setup(void) {
     Serial.println("5- See the magic =)");
 
     batVoltage = 0.002 * analogRead(BAT_PIN);
+    lowBattery = batVoltage < LOW_BATT_TRIP_V;
     Serial.print("Battery: ");
     Serial.print(batVoltage);
     Serial.println(" V");
@@ -160,8 +211,10 @@ dataFormat currentDataFormat = stringFormat;
 
 void loop(void) {
 
+    updateBatteryStatus();
+    updateStatusLed();
+
     if (deviceConnected == true) {
-        digitalWrite(LED_PIN, HIGH);
         disconnectedMessage = false;
 
         // Getting sensor data
@@ -193,10 +246,6 @@ void loop(void) {
         if (disconnectedMessage == false) {
             Serial.println("not connected\n...\n");
             disconnectedMessage = true;
-            delay(1000);
-        } else {
-            digitalWrite(LED_PIN, !digitalRead(LED_PIN));
-            delay(500);
         }
     }
 

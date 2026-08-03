@@ -21,6 +21,13 @@ Battery voltage is measured on `A13` (GPIO 35), which halves the pack voltage
 through the Feather's onboard 2:1 divider. `A13` is on ADC1, so the reading
 never contends with the radio.
 
+The onboard red LED (GPIO 13) shows status:
+
+- off = connected, battery OK
+- 1 s blinking = waiting for a BLE connection
+- 100 ms blinking = low battery (trips below 3.3 V, clears above 3.4 V;
+  wins over the connection blink)
+
 ## Building and flashing
 
 Dependencies:
