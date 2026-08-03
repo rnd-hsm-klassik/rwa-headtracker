@@ -61,14 +61,14 @@ class MyCharacteristicCallbacks : public BLECharacteristicCallbacks {
             Serial.println("*********");
         }
     }
-
-    void onConnect(BLEServer *pServer) { deviceConnected = true; };
-    void onDisconnect(BLEServer *pServer) { deviceConnected = false; }
 };
 
 class MyServerCallbacks : public BLEServerCallbacks {
     void onConnect(BLEServer *pServer) { deviceConnected = true; };
-    void onDisconnect(BLEServer *pServer) { deviceConnected = false; }
+    void onDisconnect(BLEServer *pServer) {
+        deviceConnected = false;
+        BLEDevice::startAdvertising(); // resume so the app can reconnect
+    }
 };
 
 const int LED_PIN = 13;  // Onboard red LED, shows status (see updateStatusLed)
