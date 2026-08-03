@@ -25,3 +25,10 @@ RTKRover_mod) so iOS grants ~15 ms instead of its ~30 ms default, and gate
 notifies to one per 12 ms: sensor reports still drain at 100 Hz, but stale
 samples are no longer queued in the BT stack, so each notify carries the
 freshest orientation.
+
+**Build the data payload with snprintf instead of String**
+
+Replaces five per-sample String heap allocations with one snprintf into a stack
+buffer. Wire format is unchanged ("yaw pitch lin_accel_z steps", 2 decimals on
+lin_accel_z); setValue now uses the raw-buffer overload, avoiding the temporary
+String copy as well.

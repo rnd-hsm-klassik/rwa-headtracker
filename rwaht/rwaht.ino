@@ -235,37 +235,31 @@ void sendingInStringFormat() {
 
         int yaw_degrees, pitch_degrees;
         float yaw_degrees_f, pitch_degrees_f, lin_accel_z_f;
-        String yaw_degrees_str, pitch_degrees_str, lin_accel_z_str, step_str,
-        dataStr;
         float yaw = q_to_euler.x();
 
         yaw_degrees_f = yaw * -180.0 / M_PI; // conversion to degrees
         if (yaw_degrees_f < 0)
         yaw_degrees_f += 360.0; // convert negative to positive angles
         yaw_degrees = (int)(round(yaw_degrees_f));
-        yaw_degrees_str = String(yaw_degrees);
 
         float pitch = q_to_euler.z();
         pitch_degrees_f = pitch * -180.0 / M_PI;
         // if( pitch_degrees < 0 )
         //   pitch_degrees += 180.0; // convert negative to positive angles
         pitch_degrees = (int)(round(pitch_degrees_f));
-        pitch_degrees_str = String(pitch_degrees);
 
-        lin_accel_z_f = 0.0;
         lin_accel_z_f = bno080.getLinAccelZ(); // float
-        lin_accel_z_str = String(lin_accel_z_f);
 
         unsigned int steps = 0;
         // steps = bno080.getStepCount();
-        step_str = String(steps);
-        // Set coordinates
 
-        // Data package
-        dataStr = yaw_degrees_str + " " + pitch_degrees_str + " " +
-        lin_accel_z_str + " " + step_str;
+        // Data package: same "yaw pitch lin_accel_z steps" wire format as
+        // the String version, without per-sample heap allocations
+        char dataStr[24];
+        snprintf(dataStr, sizeof(dataStr), "%d %d %.2f %u",
+                 yaw_degrees, pitch_degrees, lin_accel_z_f, steps);
         // Send data
-        pCharacteristicTracking->setValue(dataStr.c_str());
+        pCharacteristicTracking->setValue((uint8_t *)dataStr, strlen(dataStr));
         // Say here is new data
         pCharacteristicTracking->notify();
 
