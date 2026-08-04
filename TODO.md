@@ -5,6 +5,10 @@
 Port-over the BLE battery status transmission of RTK Rover
 (and other useful data, like firmware version, commit hash, etc).
 
+## Sensor read interval
+
+Try dropping the 100kHz i2c bus speed, and test if it improves stability without compromising latency.
+
 ## Data-format optimisation
 
 Save some bytes by moving to binary packed sensor-data transmission
