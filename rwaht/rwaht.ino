@@ -18,7 +18,7 @@
 #define DIAGNOSTICS 0
 
 // Firmware version, bump together with CHANGELOG.md
-#define FW_VERSION "0.1.0"
+#define FW_VERSION "0.2.0"
 
 //************************************************************************/
 // Sparkfun BNO080 Orientation Sensor

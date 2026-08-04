@@ -11,8 +11,13 @@ firmware for the H.E.I. Guide projects) predates this changelog.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-08-04
+
 ### Added
 
+- `DIAGNOSTICS` flag (default on): 5 s serial heartbeat with sensor reports
+  since the last beat, reset count and connection state, for diagnosing stream
+  cutoffs (see section "Fixed" below).
 - **Unit-aware flash tooling** (ported from RTK Rover): `tools/known-boards.txt`
   registers each assembly's USB serial with its BLE device name;
   `tools/find-board.sh` resolves the attached unit (unknown / unplugged /
@@ -29,12 +34,6 @@ firmware for the H.E.I. Guide projects) predates this changelog.
   configuration and silently stops the data stream (BLE stays healthy).
   `hasReset()` is now checked every loop pass; on reset the reports are
   re-enabled and a serial message is printed.
-
-### Added
-
-- `DIAGNOSTICS` flag (default on): 5 s serial heartbeat with sensor reports
-  since the last beat, reset count and connection state, for diagnosing stream
-  cutoffs.
 
 ## [0.1.0] - 2026-08-03
 
