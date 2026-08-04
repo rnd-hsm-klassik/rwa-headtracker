@@ -63,6 +63,27 @@ these boards ("Unable to verify flash chip connection" while chip detection
 succeeds). Uploads also want a short USB cable plugged directly into the
 computer.
 
+### Manual procedures
+
+```bash
+alias arduino-cli='/Applications/Arduino\ IDE.app/Contents/Resources/app/lib/backend/resources/arduino-cli'
+BOARD_ID="01643F64"
+DEVICE_NAME="rwaht51"
+
+# build and upload
+arduino-cli compile --fqbn esp32:esp32:featheresp32:UploadSpeed=115200 rwaht \
+    --build-property "compiler.cpp.extra_flags=-DDEVICE_NAME=\"$DEVICE_NAME\"" \
+    --upload -p /dev/cu.usbserial-$BOARD_ID
+
+# only upload
+arduino-cli upload rwaht -p /dev/cu.usbserial-$BOARD_ID -b esp32:esp32:featheresp32:UploadSpeed=115200
+```
+
+**Warning:** upload-only flashes whatever binary the *last* compile left in the
+default build cache, including that build's `DEVICE_NAME`. Fine for re-flashing
+the same unit; when switching units, recompile, or use `tools/flash.sh` (using
+per unit build-folders).
+
 ## Managing units
 
 Every physical assembly gets a line in
