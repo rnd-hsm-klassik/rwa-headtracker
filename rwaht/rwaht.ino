@@ -13,6 +13,10 @@
 // Set to 1 for verbose serial output on the sensor/BLE hot path
 #define DEBUGGING 0
 
+// Set to 1 for a 5 s serial heartbeat (sensor reports since last beat,
+// BNO080 reset count). cheap enough to leave on outside latency tests
+#define DIAGNOSTICS 0
+
 // Firmware version, bump together with CHANGELOG.md
 #define FW_VERSION "0.1.0"
 
@@ -21,6 +25,19 @@
 //************************************************************************/
 
 BNO080 bno080;
+unsigned long imuSampleCount = 0; // sensor reports since last heartbeat
+unsigned long notifyCount = 0;    // BLE notifies sent since last heartbeat
+unsigned int imuResets = 0;       // spontaneous BNO080 resets seen
+
+// A BNO080 reset wipes its report configuration, so both setup() and the
+// reset self-healing in loop() must go through here.
+void enableImuReports() {
+    bno080.enableARVRStabilizedRotationVector(10);
+    bno080.enableLinearAccelerometer(10);
+    // Kommt anscheinend mit LinearAccelerometer in Konflikt - getrennt testen
+    // bno080.enableStepCounter(500);
+}
+
 #define BUF_LEN 20
 byte byteBuffer[BUF_LEN];
 char charBuffer[BUF_LEN] = {0x00};
@@ -142,10 +159,7 @@ void setup(void) {
     bno080.begin();
 
     // bno080.calibrateAll();
-    bno080.enableARVRStabilizedRotationVector(10);
-    bno080.enableLinearAccelerometer(10);
-    // Kommt anscheinend mit LinearAccelerometer in Konflikt - getrennt testen
-    // bno080.enableStepCounter(500);
+    enableImuReports();
 
     Serial.println(F("Rotation vector enabled"));
     Serial.println(F("Linear Accelerometer enabled"));
@@ -217,6 +231,28 @@ void loop(void) {
     updateBatteryStatus();
     updateStatusLed();
 
+    // Self-healing: a spontaneous BNO080 reset silently wipes the report
+    // configuration and the stream stops. hasReset() is a cached flag
+    // (set while packets are parsed, reading it costs no I2C).
+    if (bno080.hasReset()) {
+        imuResets++;
+        Serial.println(F("BNO080 reset detected, re-enabling reports"));
+        enableImuReports();
+    }
+
+#if DIAGNOSTICS
+    static unsigned long lastHeartbeatMs = 0;
+    if (millis() - lastHeartbeatMs >= 5000) {
+        lastHeartbeatMs = millis();
+        Serial.printf("hb up=%lus samples=%lu notifies=%lu resets=%u "
+                      "connected=%d heap=%u minheap=%u\n",
+                      millis() / 1000, imuSampleCount, notifyCount, imuResets,
+                      deviceConnected, ESP.getFreeHeap(), ESP.getMinFreeHeap());
+        imuSampleCount = 0;
+        notifyCount = 0;
+    }
+#endif
+
     if (deviceConnected == true) {
         disconnectedMessage = false;
 
@@ -267,6 +303,7 @@ void sendingInStringFormat() {
     // TODO: Separate getting values from sending values
 
     if (bno080.dataAvailable() == true) {
+        imuSampleCount++;
         // Pace notifies to the BLE connection interval: notifying faster
         // than the link delivers only queues stale samples in the BT stack.
         // Skipped reports are still drained by dataAvailable() above, so
@@ -314,6 +351,7 @@ void sendingInStringFormat() {
         pCharacteristicTracking->setValue((uint8_t *)dataStr, strlen(dataStr));
         // Say here is new data
         pCharacteristicTracking->notify();
+        notifyCount++;
 
 #if DEBUGGING
         Serial.println(dataStr);

@@ -11,6 +11,16 @@ firmware for the H.E.I. Guide projects) predates this changelog.
 
 ## [Unreleased]
 
+### Added
+
+- **BNO080 reset self-healing**: a spontaneous sensor reset wipes its report
+  configuration and silently stops the data stream (BLE stays healthy).
+  `hasReset()` is now checked every loop pass; on reset the reports are
+  re-enabled and a serial message is printed.
+- `DIAGNOSTICS` flag (default on): 5 s serial heartbeat with sensor reports
+  since the last beat, reset count and connection state, for diagnosing
+  stream cutoffs.
+
 ## [0.1.0] - 2026-08-03
 
 ### Added
