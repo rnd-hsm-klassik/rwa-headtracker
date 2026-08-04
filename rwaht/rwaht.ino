@@ -41,7 +41,13 @@ void enableImuReports() {
 #define BUF_LEN 20
 byte byteBuffer[BUF_LEN];
 char charBuffer[BUF_LEN] = {0x00};
-String deviceName = "rwaht55";
+// Per-unit BLE name: tools/flash.sh injects -DDEVICE_NAME="<name>" from
+// tools/known-boards.txt. The fallback below is deliberately not a real
+// unit name, so a plain IDE build is recognizable in a BLE scan.
+#ifndef DEVICE_NAME
+#define DEVICE_NAME "rwaht00"
+#endif
+String deviceName = DEVICE_NAME;
 
 //************************************************************************/
 // Bluethooth Setup

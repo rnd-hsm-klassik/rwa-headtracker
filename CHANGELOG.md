@@ -11,6 +11,18 @@ firmware for the H.E.I. Guide projects) predates this changelog.
 
 ## [Unreleased]
 
+### Added
+
+- **Unit-aware flash tooling** (ported from RTK Rover): `tools/known-boards.txt`
+  registers each assembly's USB serial with its BLE device name;
+  `tools/find-board.sh` resolves the attached unit (unknown / unplugged /
+  ambiguous are three distinct errors); `tools/flash.sh` builds into a
+  per-unit `build/<name>/` dir with the unit's name injected as `DEVICE_NAME`
+  and uploads. The sketch falls back to `rwaht00` so plain IDE builds are
+  recognizable in a BLE scan.
+- `rwaht/sketch.yaml` pins the board FQBN and 115200 upload speed for
+  arduino-cli and the Arduino IDE (2.2+) alike.
+
 ### Fixed
 
 - **BNO080 reset self-healing**: a spontaneous sensor reset wipes its report

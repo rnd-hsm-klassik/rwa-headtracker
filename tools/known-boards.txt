@@ -1,0 +1,15 @@
+# Known headtracker units, by CP2104 USB-serial serial number.
+#
+# The serial number is baked into the macOS device path
+# (/dev/cu.usbserial-<SERIAL>), so listing units here lets the tooling discover
+# which board is attached instead of trusting a hardcoded port - and the label
+# is the BLE device name tools/flash.sh bakes into the build for that unit.
+#
+# Find the serial of a newly added unit from the device path suffix
+# (plug in only that unit and run: ls /dev/cu.usbserial-*) or from
+# 'arduino-cli board list'.
+#
+# Format:  <SERIAL>  <ble-device-name>
+# Lines starting with # and blank lines are ignored.
+
+01643F64 rwaht51

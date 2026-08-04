@@ -41,25 +41,51 @@ Quaternion to Euler math is vendored in [rwaht/utility/](rwaht/utility/)
 ([Adafruit BNO055 `imumaths`](https://github.com/eliwoods/arduino/tree/master/libraries/Adafruit_BNO055_t3/utility)),
 no install needed.
 
-In the Arduino IDE: open [rwaht/rwaht.ino](rwaht/rwaht.ino), select board
-**Adafruit ESP32 Feather**, and upload. Or with `arduino-cli`:
+The usual way to flash is via the unit-aware script (see
+[Managing units](#managing-units)):
 
 ```bash
-arduino-cli compile --fqbn esp32:esp32:featheresp32 rwaht --upload -p /dev/cu.usbserial-XXXX
+tools/flash.sh
 ```
 
-If uploading fails with *"Unable to verify flash chip connection"* while chip
-detection succeeds, set **Tools → Upload Speed** to 115200 and use a short USB
-cable plugged directly into the computer, the default 921600 baud is flaky with
-these boards.
+It discovers the attached unit, bakes the unit's BLE device name into the
+build, and uploads. Board FQBN and upload speed come from
+[rwaht/sketch.yaml](rwaht/sketch.yaml), which arduino-cli and the Arduino IDE
+(2.2+) both read. `arduino-cli` is looked up on `PATH` first, falling back to
+the copy bundled with the Arduino IDE.
+
+Building in the Arduino IDE also works (open
+[rwaht/rwaht.ino](rwaht/rwaht.ino) and upload), but such builds advertise the
+fallback name `rwaht00` since no unit name is injected.
+
+The upload speed is pinned to 115200: the default 921600 baud is flaky with
+these boards ("Unable to verify flash chip connection" while chip detection
+succeeds). Uploads also want a short USB cable plugged directly into the
+computer.
+
+## Managing units
+
+Every physical assembly gets a line in
+[tools/known-boards.txt](tools/known-boards.txt) mapping its USB-serial number
+(the `/dev/cu.usbserial-<SERIAL>` suffix) to its BLE device name:
+
+```txt
+01643F64 rwaht51
+```
+
+`tools/flash.sh` resolves the attached unit against this list (via
+`tools/find-board.sh`) and injects the name as `DEVICE_NAME`. No sketch edit
+when switching units, and flashing an unknown board is a clear error instead
+of a mystery device advertising the wrong name. With several units attached,
+pick one with `tools/flash.sh <serial-or-name>`. Each unit builds into its own
+`build/<name>/` directory (gitignored), so switching units never reuses a
+cached binary carrying the wrong name.
 
 ## BLE interface
 
-Change the **Device name** to whatever device you're currently uploading to.
-
 |                     |                                                                                            |
 | ------------------- | ------------------------------------------------------------------------------------------ |
-| Device name         | `rwaht51` (`deviceName` in the sketch)                                                     |
+| Device name         | per unit, from [tools/known-boards.txt](tools/known-boards.txt) (`rwaht00` = IDE build)    |
 | Service UUID        | `713D0000-503E-4C75-BA94-3148F18D941E`                                                     |
 | Characteristic UUID | `713D0002-503E-4C75-BA94-3148F18D941E` (read / write / notify / indicate, CCCD descriptor) |
 
@@ -108,8 +134,14 @@ sample — leave it off for latency measurements and production builds.
 ```txt
 rwaht/
   rwaht.ino          the firmware (single sketch)
+  sketch.yaml        board FQBN + upload speed defaults (arduino-cli, IDE 2.2+)
   utility/           vendored imumaths (quaternion/vector/matrix)
   optimisations.md   log of latency optimisations and their rationale
+tools/
+  known-boards.txt   unit registry: USB serial -> BLE device name
+  find-board.sh      resolve which known unit is attached
+  flash.sh           build + upload with the unit's name baked in
+build/               per-unit build dirs (gitignored)
 ```
 
 ## History
