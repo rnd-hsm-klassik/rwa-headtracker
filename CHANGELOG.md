@@ -11,6 +11,14 @@ firmware for the H.E.I. Guide projects) predates this changelog.
 
 ## [Unreleased]
 
+### Fixed
+
+- The advertisement now carries the tracker service UUID (`713D0000-...`), with
+  the device name in the scan response. In recent versions of RWA Player scans
+  filtered on that UUID (needed for backgrounded discovery) and therefore could
+  not discover an RWAHT headset assemlby; only unfiltered scanners (RWA Creator)
+  found it. Same advertising pattern as the rtk-rover firmware.
+
 ## [0.2.0] - 2026-08-04
 
 ### Added

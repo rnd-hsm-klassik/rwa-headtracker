@@ -210,6 +210,14 @@ void setup(void) {
     pService->start();
 
     BLEAdvertising *pAdvertising = pServer->getAdvertising();
+    // Advertise the tracker service UUID: RWA Player's scan FILTERS on it
+    // (required so discovery works while the app is backgrounded), so
+    // without it the Player never sees the unit at all - only unfiltered
+    // scanners like RWA Creator do. The name moves to the scan response
+    // (flags + one 128-bit UUID nearly fill the 31 B advertisement), same
+    // pattern as the rtk-rover firmware.
+    pAdvertising->addServiceUUID(SERVICE_UUID);
+    pAdvertising->setScanResponse(true);
     // Ask the central for a short connection interval; iOS otherwise
     // defaults to ~30 ms, which dominates the latency budget.
     pAdvertising->setMinPreferred(0x06); // 6 x 1.25 ms = 7.5 ms
