@@ -11,6 +11,8 @@ firmware for the H.E.I. Guide projects) predates this changelog.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-08-28
+
 ### Fixed
 
 - The advertisement now carries the tracker service UUID (`713D0000-...`), with
