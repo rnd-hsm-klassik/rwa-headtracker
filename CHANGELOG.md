@@ -11,6 +11,33 @@ firmware for the H.E.I. Guide projects) predates this changelog.
 
 ## [Unreleased]
 
+### Added
+
+- Binary heading characteristic `713D0005` (notify-only): the 16-byte packed
+  frame from rtk-rover >= 0.46.0: `seq`, `t_dev_ms`, Q14 quaternion
+  (ARVR-stabilized rotation vector), linear acceleration z in cm/s^2, at the
+  100 Hz sensor rate (measured 100.2 Hz, `t_dev_ms` deltas 10 ms +- 1). Raw
+  quaternion on the wire; consumers do the canonical quat->azimuth/elevation
+  math and derive rotation speed from `t_dev_ms` deltas instead of an assumed
+  sample interval.
+
+- **Per-connection path selection via CCCD**: subscribing to `713D0005` silences
+  the ASCII path entirely (no Euler math, no `snprintf`, no notify); otherwise
+  the legacy ASCII path on `713D0002` runs unchanged (~66 Hz measured at a 15 ms
+  connection interval), so pre-0.3.0 clients need no changes. Subscriptions are
+  reset on disconnect (the Bluedroid wrapper does not clear CCCD values itself,
+  so the next client would otherwise inherit the previous client's format
+  choice).
+
+- `tools/ble-test.py`: BLE acceptance test covering both paths' rates
+  and frame integrity, the subscription-based selection, and the CCCD reset
+  across a reconnect. Verified against a flashed unit: PASS.
+
+### Changed
+
+- The unused `dataFormat` enum scaffolding in `loop()` is replaced by the
+  subscription-based dispatch.
+
 ## [0.2.1] - 2026-08-28
 
 ### Fixed

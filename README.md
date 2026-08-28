@@ -104,11 +104,51 @@ cached binary carrying the wrong name.
 
 ## BLE interface
 
-|                     |                                                                                            |
-| ------------------- | ------------------------------------------------------------------------------------------ |
-| Device name         | per unit, from [tools/known-boards.txt](tools/known-boards.txt) (`rwaht00` = IDE build)    |
-| Service UUID        | `713D0000-503E-4C75-BA94-3148F18D941E`                                                     |
-| Characteristic UUID | `713D0002-503E-4C75-BA94-3148F18D941E` (read / write / notify / indicate, CCCD descriptor) |
+|                         |                                                                                            |
+| ----------------------- | ------------------------------------------------------------------------------------------ |
+| Device name             | per unit, from [tools/known-boards.txt](tools/known-boards.txt) (`rwaht00` = IDE build)    |
+| Service UUID            | `713D0000-503E-4C75-BA94-3148F18D941E`                                                     |
+| ASCII heading (legacy)  | `713D0002-503E-4C75-BA94-3148F18D941E` (read / write / notify / indicate, CCCD descriptor) |
+| Binary heading (0.3.0+) | `713D0005-503E-4C75-BA94-3148F18D941E` (notify only, CCCD descriptor)                      |
+
+Both characteristics carry the same head tracking, in two formats. One path is
+active per connection, selected by the client's notify subscription (CCCD).
+Subscribing to the binary characteristic silences the ASCII path; with only the
+ASCII subscription (or none at all) the legacy path runs, so pre-0.3.0 clients
+work unchanged. The switchover takes one connection-event round-trip.
+Subscriptions reset on disconnect.
+
+### Binary heading frame (`713D0005`, firmware >= 0.3.0)
+
+Identical wire contract to rtk-rover >= 0.46.0 (PROJECT-PLAN.md §5.5 in the
+rtk-rover repo). One notification = one frame = 16 bytes, little-endian, packed
+(fits the 20-byte default-MTU notify payload; no reassembly):
+
+| Offset | Field       | Type    | Meaning                                                            |
+| ------ | ----------- | ------- | ------------------------------------------------------------------ |
+| 0      | `seq`       | u16     | frame counter; starts at 1 each boot, wraps at 65535; gaps = drops |
+| 2      | `t_dev_ms`  | u32     | device `millis()` when the frame was built                         |
+| 6      | `qi`        | i16 Q14 | $Q_x \cdot 16384$                                                  |
+| 8      | `qj`        | i16 Q14 | $Q_y \cdot 16384$                                                  |
+| 10     | `qk`        | i16 Q14 | $Q_z \cdot 16384$                                                  |
+| 12     | `qw`        | i16 Q14 | $Q_w (real) \cdot 16384$                                           |
+| 14     | `linAccelZ` | i16     | linear acceleration z in cm/$s^2$ ($m/s^2 \cdot 100$)              |
+
+The quaternion is the BNO080 ARVR-stabilized rotation vector. Consumers use the
+canonical quat->azimuth/elevation math from PROJECT-PLAN.md, so a given frame
+renders the same everywhere.
+
+**Rates, and deriving rotation speed.** The binary path notifies at the 100 Hz
+sensor rate (measured: 100.2 Hz, `t_dev_ms` deltas 10 ms +- 1). The ASCII path
+stays paced by its 12 ms gate, whose effective rate depends on the central's
+connection interval (measured ~66 Hz on macOS; ~50 Hz is typical on iOS):
+integer-degree resolution, no timestamp. Consumers that compute rotation speed
+(e.g. pure-data patches driving sound design from the first derivative of head
+rotation) must derive it as delta angle / delta `t_dev_ms` from the binary
+frames, not from an assumed sample interval: that makes them exact per-frame and
+immune to any rate difference between paths.
+
+### ASCII heading (`713D0002`, legacy)
 
 Tracking data is notified as an ASCII string of four space-separated fields:
 
@@ -120,8 +160,8 @@ Tracking data is notified as an ASCII string of four space-separated fields:
 | ------------- | ----------------- | ------- | ---------------------------------------------------------------------------- |
 | `yaw`         | int               | degrees | heading, wrapped to 0–360                                                    |
 | `pitch`       | int               | degrees | signed                                                                       |
-| `lin_accel_z` | float, 2 decimals | m/s²    | vertical linear acceleration (gravity removed)                               |
-| `steps`       | uint              | count   | always `0` — step counter disabled (conflicts with the linear accelerometer) |
+| `lin_accel_z` | float, 2 decimals | m/s^2   | vertical linear acceleration (gravity removed)                               |
+| `steps`       | uint              | count   | always `0` (step counter disabled, conflicts with the linear accelerometer)  |
 
 Writes to the same characteristic are received as commands; currently they are
 only echoed to serial.
@@ -137,8 +177,11 @@ interval the central grants (~15 ms on iOS with the requested parameters):
 - 1 ms sensor poll, so sampling jitter is negligible
 - Advertising requests a 7.5–45 ms connection interval instead of the iOS ~30 ms
   default
-- Notifies are paced to one per 12 ms and always carry the freshest sample,
-  nothing stale queues up in the BT stack
+- Binary path: one 16-byte notify per 10 ms sensor report (100 Hz), raw
+  quaternion on the wire. No Euler conversion on the device, ~0.006° angular
+  resolution instead of the ASCII path's integer degrees.
+- ASCII path: notifies are paced to one per 12 ms and always carry the freshest
+  sample, nothing stale queues up in the BT stack.
 - No serial output and no heap allocations on the send path
 
 The reasoning behind each change is logged in
@@ -149,6 +192,12 @@ The reasoning behind each change is logged in
 Set `#define DEBUGGING 1` at the top of the sketch to print each payload and the
 quaternion accuracy to serial (115200 baud). This costs several milliseconds per
 sample — leave it off for latency measurements and production builds.
+
+[tools/ble-test.py](tools/ble-test.py) runs an end-to-end acceptance test
+against a powered unit: rates and frame integrity on both heading paths, the
+subscription-based path selection, and the CCCD reset across a reconnect (needs
+`pip install bleak`, and Bluetooth permission for the terminal app; keep the
+unit still during the ~30 s run).
 
 ## Repository layout
 
@@ -162,6 +211,7 @@ tools/
   known-boards.txt   unit registry: USB serial -> BLE device name
   find-board.sh      resolve which known unit is attached
   flash.sh           build + upload with the unit's name baked in
+  ble-test.py        BLE acceptance test for the dual heading protocol
 build/               per-unit build dirs (gitignored)
 ```
 

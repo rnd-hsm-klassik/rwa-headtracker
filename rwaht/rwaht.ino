@@ -66,12 +66,19 @@ do {                                                                      \
 
 //=========================================================================
 
-BLECharacteristic *pCharacteristicTracking;
+BLECharacteristic *pCharacteristicTracking;    // ASCII heading (legacy)
+BLECharacteristic *pCharacteristicTrackingBin; // binary heading frame
+// CCCD descriptors, kept to read (and reset) the clients' notify
+// subscriptions: they select which of the two heading paths runs.
+BLE2902 *pCccdTracking;
+BLE2902 *pCccdTrackingBin;
 bool deviceConnected = false;
 uint8_t value = 0;
 
-#define SERVICE_UUID          "713D0000-503E-4C75-BA94-3148F18D941E"
-#define CHARACTERISTIC_UUID   "713D0002-503E-4C75-BA94-3148F18D941E"
+#define SERVICE_UUID              "713D0000-503E-4C75-BA94-3148F18D941E"
+#define CHARACTERISTIC_UUID       "713D0002-503E-4C75-BA94-3148F18D941E"
+// Binary heading frame, same UUID and wire format as rtk-rover >= 0.46.0
+#define CHARACTERISTIC_BIN_UUID   "713D0005-503E-4C75-BA94-3148F18D941E"
 
 class MyCharacteristicCallbacks : public BLECharacteristicCallbacks {
     // Here I get the commands from the App (client)
@@ -93,6 +100,11 @@ class MyServerCallbacks : public BLEServerCallbacks {
     void onConnect(BLEServer *pServer) { deviceConnected = true; };
     void onDisconnect(BLEServer *pServer) {
         deviceConnected = false;
+        // The Bluedroid wrapper does not clear CCCD values on disconnect,
+        // so without this the next client would inherit the previous
+        // client's path selection (and its binary/ASCII choice).
+        pCccdTracking->setNotifications(false);
+        pCccdTrackingBin->setNotifications(false);
         BLEDevice::startAdvertising(); // resume so the app can reconnect
     }
 };
@@ -204,9 +216,21 @@ void setup(void) {
 
     // https://www.bluetooth.com/specifications/gatt/viewer?attributeXmlFile=org.bluetooth.descriptor.gatt.client_characteristic_configuration.xml
     // Create a BLE Descriptor
-    pCharacteristicTracking->addDescriptor(new BLE2902());
+    pCccdTracking = new BLE2902();
+    pCharacteristicTracking->addDescriptor(pCccdTracking);
     pCharacteristicTracking->setCallbacks(new MyCharacteristicCallbacks());
     pCharacteristicTracking->setValue(deviceName.c_str());
+
+    // Binary heading frame characteristic (notify-only, like rtk-rover).
+    // Which path runs is selected by the client's notify subscription:
+    // subscribing here silences the ASCII path (see loop()).
+    pCharacteristicTrackingBin = pService->createCharacteristic(
+        CHARACTERISTIC_BIN_UUID,
+        BLECharacteristic::PROPERTY_NOTIFY
+    );
+    pCccdTrackingBin = new BLE2902();
+    pCharacteristicTrackingBin->addDescriptor(pCccdTrackingBin);
+
     pService->start();
 
     BLEAdvertising *pAdvertising = pServer->getAdvertising();
@@ -226,19 +250,6 @@ void setup(void) {
 }
 
 bool disconnectedMessage = false;
-enum dataFormat {
-    stringFormat, // current format
-    byteFormat,
-    oscFormat,
-    customFormat
-
-};
-
-dataFormat currentDataFormat = stringFormat;
-/* To Do */
-// dataFormat currentDataFormat = byteFormat;
-// dataFormat currentDataFormat = oscFormat;
-// dataFormat currentDataFormat = customFormat;
 
 void loop(void) {
 
@@ -270,30 +281,15 @@ void loop(void) {
     if (deviceConnected == true) {
         disconnectedMessage = false;
 
-        // Getting sensor data
-
-        switch (currentDataFormat) {
-            case byteFormat:
-            // Serial.println("sending byte format");
-            break;
-
-            case stringFormat:
-            // Serial.println("sending string format");
+        // One heading path per connection, selected by the client's notify
+        // subscription (CCCD): binary wins if both are subscribed. With
+        // nothing subscribed (yet) the ASCII path runs, matching the
+        // pre-0.3.0 behavior where notify() was called unconditionally and
+        // the stack filtered on the subscription.
+        if (pCccdTrackingBin->getNotifications())
+            sendingInBinaryFormat();
+        else
             sendingInStringFormat();
-            break;
-
-            case oscFormat:
-            // Serial.println("sending osc format");
-            break;
-
-            case customFormat:
-            // Serial.println("sending custom format");
-            break;
-
-            default:
-            Serial.println("error: undefined data transfer format");
-            break;
-        }
 
     } else {
         if (disconnectedMessage == false) {
@@ -312,6 +308,61 @@ roll  = Mathf.Atan2(2*y*w - 2*x*z, 1 - 2*y*y - 2*z*z);
 pitch = Mathf.Atan2(2*x*w - 2*y*z, 1 - 2*x*x - 2*z*z);
 yaw   =  Mathf.Asin(2*x*y + 2*z*w);
 */
+
+// Binary heading frame on CHARACTERISTIC_BIN_UUID (cross-repo contract
+// with rtk-rover >= 0.46.0, rwa-player and rwa-creator): little-endian,
+// quaternion components of the ARVR-stabilized rotation vector in Q14
+// (unit-length, so +/-1.0 -> +/-16384), linear acceleration z in cm/s^2.
+// seq restarts every boot. One notification = one 16-byte frame; consumers
+// derive rotation speed from t_dev_ms deltas, never from an assumed rate.
+typedef struct __attribute__((packed))
+{
+    uint16_t seq;
+    uint32_t t_dev_ms;
+    int16_t qi;
+    int16_t qj;
+    int16_t qk;
+    int16_t qw;
+    int16_t linAccelZ_cms2;
+} heading_frame_t;
+static_assert(sizeof(heading_frame_t) == 16, "heading frame is a 16-byte wire contract");
+
+static inline int16_t headingScaledInt16(float v, float scale) {
+    float scaled = v * scale;
+    if (scaled > 32767.0f) scaled = 32767.0f;
+    if (scaled < -32768.0f) scaled = -32768.0f;
+    return (int16_t)lroundf(scaled);
+}
+
+void sendingInBinaryFormat() {
+    static heading_frame_t headingFrame = {};
+
+    if (bno080.dataAvailable() == true) {
+        imuSampleCount++;
+        // Pace to the 10 ms sensor report interval (~100 Hz on the wire,
+        // like rtk-rover): rotation vector and linear accelerometer are two
+        // interleaved 100 Hz report streams, so dataAvailable() fires at
+        // ~200/s and notifying each report would send duplicate quaternions.
+        // Skipped reports still refresh the library's cached values above.
+        static unsigned long lastNotifyMs = 0;
+        if (millis() - lastNotifyMs < 9)
+            return;
+        lastNotifyMs = millis();
+
+        // Raw quaternion on the wire; consumers do the canonical
+        // quat->azimuth/elevation math.
+        headingFrame.seq++;
+        headingFrame.t_dev_ms = millis();
+        headingFrame.qi = headingScaledInt16(bno080.getQuatI(), 16384.0f);
+        headingFrame.qj = headingScaledInt16(bno080.getQuatJ(), 16384.0f);
+        headingFrame.qk = headingScaledInt16(bno080.getQuatK(), 16384.0f);
+        headingFrame.qw = headingScaledInt16(bno080.getQuatReal(), 16384.0f);
+        headingFrame.linAccelZ_cms2 = headingScaledInt16(bno080.getLinAccelZ(), 100.0f);
+        pCharacteristicTrackingBin->setValue((uint8_t *)&headingFrame, sizeof(headingFrame));
+        pCharacteristicTrackingBin->notify();
+        notifyCount++;
+    }
+}
 
 void sendingInStringFormat() {
     // TODO: Separate getting values from sending values
