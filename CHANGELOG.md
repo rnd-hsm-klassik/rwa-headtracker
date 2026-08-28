@@ -11,6 +11,8 @@ firmware for the H.E.I. Guide projects) predates this changelog.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-08-29
+
 ### Added
 
 - Binary heading characteristic `713D0005` (notify-only): the 16-byte packed
